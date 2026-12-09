@@ -1987,8 +1987,8 @@
             PARKS: resort.parks,
             // Bibliothèques QR chargées à la demande (scan de secours + génération de l'image du code)
             QR_LIBS: {
-                scan: 'https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js',
-                generate: 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
+                scan: 'vendor/jsQR.js',
+                generate: 'vendor/qrcode.js',
             },
         };
 
@@ -4125,9 +4125,14 @@
         // Image PNG du QR code (fond blanc, zone de silence de 4 modules), stockée avec le titre pour l'usage hors connexion
         async function qrToDataUrl(text) {
             if (!window.qrcode) await loadScript(CONFIG.QR_LIBS.generate);
-            const qr = window.qrcode(0, 'M');
-            qr.addData(text);
-            qr.make();
+            // Octets exacts : UTF-8 si le contenu sort du Latin-1, puis niveaux de correction décroissants si le code est très long
+            window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs[/[^\u0000-\u00ff]/.test(text) ? 'UTF-8' : 'default'];
+            let qr = null, lastError = null;
+            for (const level of ['M', 'L']) {
+                try { const q = window.qrcode(0, level); q.addData(text); q.make(); qr = q; break; }
+                catch (error) { lastError = error; }
+            }
+            if (!qr) throw lastError;
             const n = qr.getModuleCount();
             const cell = Math.max(4, Math.min(12, Math.floor(900 / (n + 8))));
             const size = (n + 8) * cell;
@@ -4249,7 +4254,7 @@
             try { img = await qrToDataUrl(text); }
             catch (error) {
                 console.error('Génération du QR code impossible :', error);
-                notify(L('Ce code ne peut pas être enregistré (QR code uniquement).', 'This code cannot be saved (QR codes only).'));
+                notify(L('Ce code ne peut pas être enregistré : ', 'This code cannot be saved: ') + (error && error.message ? error.message : '?'));
                 closeLayer('wallet-scan');
                 return;
             }
