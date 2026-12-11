@@ -3024,7 +3024,8 @@
 
         async function syncAlerts({ interactive = false } = {}) {
             try {
-                const sub = await getPushSubscription({ create: interactive });
+                // Autorisation déjà accordée : on recrée silencieusement un abonnement perdu (iOS les supprime parfois), sinon les alertes ne partent que l'app ouverte
+                const sub = await getPushSubscription({ create: interactive || ('Notification' in window && Notification.permission === 'granted') });
                 if (!sub) return { ok: false, reason: pushSupported() ? L('pas d’abonnement', 'no subscription') : L('non pris en charge', 'not supported') };
                 const res = await postWorker({ subscription: sub.toJSON(), alerts: alertsForServer() });
                 if (!res.ok) throw new Error(`serveur (HTTP ${res.status})`);
@@ -4520,7 +4521,7 @@
             setInterval(purgeWallet, 60_000);
             document.addEventListener('visibilitychange', () => {
                 const stale = !state.lastSync || Date.now() - state.lastSync.getTime() > CONFIG.REFRESH_MS / 2;
-                if (!document.hidden) { purgeWallet(); pullServerState(); }
+                if (!document.hidden) { purgeWallet(); pullServerState(); if (alerts.size) syncAlerts(); }
                 if (!document.hidden && stale) refresh();
             });
         }
